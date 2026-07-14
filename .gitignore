@@ -273,3 +273,18 @@ Engine/Extras/ThirdPartyNotUE/SDKs/HostLinux/**
 # Ignore large FB data files
 /Engine/Source/ThirdParty/Facebook/IOS/**/*.yml
 /Engine/Source/ThirdParty/Facebook/IOS/**/*.json
+
+# Engine build artifacts
+Engine/Platforms/**/uatobj/
+Engine/Plugins/**/uatobj/
+Engine/Source/**/uatobj/
+Engine/**/*.csproj.nuget.dgspec.json
+Engine/**/*.csproj.FileListAbsolute.txt
+Engine/**/*.sourcelink.json
+Engine/**/project.assets.json
+Engine/**/*.AssemblyInfo.cs
+Engine/**/*.xml
+Engine/Binaries/
+Engine/Intermediate/
+Engine/Saved/
+Engine/DerivedDataCache/

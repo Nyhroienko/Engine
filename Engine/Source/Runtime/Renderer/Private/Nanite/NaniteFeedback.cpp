@@ -22,7 +22,7 @@ static TAutoConsoleVariable<int32> CVarEmitMaterialPerformanceWarnings(
 namespace Nanite
 {
 
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 FFeedbackManager::FFeedbackManager()
 {
 	StatusFeedbackSocket = GPUMessage::RegisterHandler(TEXT("Nanite.StatusFeedback"),
@@ -170,7 +170,7 @@ bool ShouldReportFeedbackMaterialPerformanceWarning()
 }
 
 
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 
 }	// namespace Nanite
 

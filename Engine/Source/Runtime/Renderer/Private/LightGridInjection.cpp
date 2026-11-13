@@ -203,7 +203,7 @@ static inline bool UseSpecializationConstants(EShaderPlatform ShaderPlatform)
 
 DECLARE_GPU_STAT(LightGrid);
 
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 void LightGridFeedbackStatus(
 	FRDGBuilder& GraphBuilder,
 	FViewInfo& View,
@@ -212,7 +212,7 @@ void LightGridFeedbackStatus(
 	FRDGBufferRef CulledLightLinkAllocatorBuffer,
 	uint32 NumCulledLightLinks,
 	bool bUseAsyncCompute);
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 
 bool ShouldVisualizeLightGrid(EShaderPlatform InShaderPlatform)
 {
@@ -1062,7 +1062,7 @@ FLightGrid LightGridInjection(
 	Output.CulledLightDataGridSRV = CulledLightDataGridSRV;
 	Output.NumCulledLightsGridSRV = NumCulledLightsGridSRV;
 
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 	LightGridFeedbackStatus(GraphBuilder, View, CulledLightDataAllocatorBuffer, NumCulledLightEntries, CulledLightLinkAllocatorBuffer, NumCulledLightLinks, bUseAsyncCompute);
 #endif
 
@@ -2247,7 +2247,7 @@ class FLightGridFeedbackStatusCS : public FGlobalShader
 };
 IMPLEMENT_GLOBAL_SHADER(FLightGridFeedbackStatusCS, "/Engine/Private/LightGridInjection.usf", "FeedbackStatusCS", SF_Compute);
 
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 class FLightGridFeedbackStatus : public FRenderResource
 {
 public:
@@ -2340,4 +2340,4 @@ void LightGridFeedbackStatus(
 	);
 }
 
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)

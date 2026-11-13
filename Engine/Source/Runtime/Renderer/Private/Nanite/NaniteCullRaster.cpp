@@ -5527,7 +5527,7 @@ void FRenderer::PrepareRasterizerPasses(
 
 					ProgrammableRasterProxy = ProgrammableRasterProxy->GetFallback(FeatureLevel);
 				}
-			#if !UE_BUILD_SHIPPING
+			#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 				if (ShouldReportFeedbackMaterialPerformanceWarning() && ProgrammableRasterProxy != nullptr)
 				{
 					const FMaterial* Material = ProgrammableRasterProxy->GetMaterialNoFallback(FeatureLevel);
@@ -7507,7 +7507,7 @@ IMPLEMENT_GLOBAL_SHADER(FNaniteFeedbackStatusCS, "/Engine/Private/Nanite/NaniteC
 
 void FRenderer::FeedbackStatus()
 {
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 	FNaniteFeedbackStatusCS::FParameters* PassParameters = GraphBuilder.AllocParameters<FNaniteFeedbackStatusCS::FParameters>();
 	PassParameters->OutQueueState = GraphBuilder.CreateUAV(QueueState);
 	PassParameters->InMainRasterizerArgsSWHW = GraphBuilder.CreateSRV(MainRasterizeArgsSWHW);

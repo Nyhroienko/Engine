@@ -7,7 +7,7 @@
 
 namespace Nanite
 {
-#if !UE_BUILD_SHIPPING
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 class FFeedbackManager
 {
 	GPUMessage::FSocket StatusFeedbackSocket;

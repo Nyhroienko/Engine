@@ -174,9 +174,6 @@ public:
 	virtual void *SetUserData(void *data, asPWORD type);
 	virtual void *GetUserData(asPWORD type) const;
 
-	virtual void ImportModule(asIScriptModule* module);
-	virtual void ClearImports();
-
 	void RemoveTypesAndGlobalsFromEngineAvailability();
 
 //-----------------------------------------------
@@ -186,7 +183,7 @@ public:
 	~asCModule();
 
 	virtual void AddPreClassData(const char* name, asPreClassData Data) override;
-	TMap<asCString, asPreClassData> PreClassData;
+	TCompactMap<asCString, asPreClassData> PreClassData;
 
 //protected:
 	friend class asCScriptEngine;
@@ -197,7 +194,6 @@ public:
 
 	void InternalReset();
 	bool IsEmpty() const;
-	bool HasExternalReferences(bool shuttingDown);
 
 	int  CallInit(asIScriptContext *ctx);
 	void CallExit();
@@ -212,7 +208,6 @@ public:
 #endif
 
 	int                GetNextImportedFunctionId();
-	asCScriptFunction *GetImportedFunction(int funcId) const;
 	asCTypeInfo       *GetType(const char *type, asSNameSpace *ns);
 	asCObjectType     *GetObjectType(const char *type, asSNameSpace *ns);
 	asCGlobalProperty *AllocateGlobalProperty(const char *name, const asCDataType &dt, asSNameSpace *ns);
@@ -221,12 +216,17 @@ public:
 	asCString name;
 
 	// Base name of the module, excluding any suffixes that get added during hotreload
-	asCString baseModuleName;
+	asCString unsuffixedModuleName;
+	const asCString& GetBaseModuleName() const
+	{
+		if (unsuffixedModuleName.GetLength() != 0)
+			return unsuffixedModuleName;
+		else
+			return name;
+	}
 
 	asCScriptEngine  *engine;
 	asCBuilder       *builder;
-	asCArray<asPWORD> userData;
-	asDWORD           accessMask;
 	asSNameSpace     *defaultNamespace;
 
 	// This array holds all functions, class members, factories, etc that were compiled with the module.
@@ -236,20 +236,14 @@ public:
 	// as the same pointer is always present in the scriptFunctions array too.
 	asCSymbolMap<asCScriptFunction*> globalFunctions; // doesn't increase ref count
 	asCArray<asCScriptFunction*> globalFunctionList; // doesn't increase ref count
-	// This array holds imported functions in the module.
-	asCArray<sBindInfo *>             bindInformations; // increases ref count
 	// This array holds template instance types created for the module's object types
 	TArray<asCObjectType*>          templateInstances; // increases ref count
 
 	// This array holds the global variables declared in the script
 	asCSymbolMap<asCGlobalProperty*> scriptGlobals; // increases ref count
 	asCArray<asCGlobalProperty*> scriptGlobalsList; // increases ref count
-	bool                              isGlobalVarInitialized;
-	bool hasBreakPoints = false;
-	bool discarded = false;
 
 	asCMapByName<asCTypeInfo*>    allLocalTypes;
-	asCArray<asCModule*> importedModules;
 
 	struct FModuleDependencyInfo
 	{
@@ -259,7 +253,7 @@ public:
 		bool bIsStructuralDependency = false;
 	};
 
-	TMap<asCModule*, FModuleDependencyInfo> moduleDependencies;
+	TCompactMap<asCModule*, FModuleDependencyInfo> moduleDependencies;
 
 	// This array holds class and interface types
 	asCArray<asCObjectType*>       classTypes; // increases ref count
@@ -275,7 +269,7 @@ public:
 	// This array holds functions that have been explicitly declared with 'external'
 	asCArray<asCScriptFunction*> externalFunctions; // doesn't increase ref count
 
-	enum class EReloadState
+	enum class EReloadState : uint8
 	{
 		None,
 		UpdateReferences,
@@ -284,9 +278,13 @@ public:
 		QueuedForCompilation,
 	};
 
-	EReloadState ReloadState = EReloadState::None;
 	asCModule* ReloadOldModule = nullptr;
 	asCModule* ReloadNewModule = nullptr;
+
+	EReloadState ReloadState : 3;
+	bool isGlobalVarInitialized : 1;
+	bool hasBreakPoints : 1;
+	bool discarded : 1;
 
 	asIScriptFunction *GetFunctionByDecl(asSNameSpace* ns, asCScriptFunction& func) const;
 	asIScriptFunction *GetFunctionByName(asSNameSpace* ns, const char* name) const;

@@ -1,5 +1,7 @@
 
 #include "AngelscriptType.h"
+
+#include "AngelscriptBinds.h"
 #include "AngelscriptManager.h"
 
 #include "ClassGenerator/ASClass.h"
@@ -18,10 +20,34 @@
 #include "as_scriptengine.h"
 #include "EndAngelscriptHeaders.h"
 
-FAngelscriptTypeUsage FAngelscriptTypeUsage::DefaultUsage;
-
 void* FAngelscriptType::TAG_UserData_Delegate = (void*)(SIZE_T*)0x1;
 void* FAngelscriptType::TAG_UserData_Multicast_Delegate = (void*)(SIZE_T*)0x2;
+
+FAngelscriptType* FAngelscriptType::TYPE_UObject = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_UStruct = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_UEnum = nullptr;
+
+FAngelscriptType* FAngelscriptType::TYPE_WeakObjectPtr = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_TObjectPtr = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_TSubclassOf = nullptr;
+
+FAngelscriptType* FAngelscriptType::TYPE_bool = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_int8 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_int16 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_int32 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_int64 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_uint8 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_uint16 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_uint32 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_uint64 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_float32 = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_float64 = nullptr;
+
+FAngelscriptType* FAngelscriptType::TYPE_Delegate = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_MulticastDelegate = nullptr;
+FAngelscriptType* FAngelscriptType::TYPE_SparseDelegate = nullptr;
+
+FAngelscriptType* FAngelscriptType::TYPE_FloatParamExtendedToDouble = nullptr;
 
 class asITypeInfo* FAngelscriptType::ArrayTemplateTypeInfo = nullptr;
 class asITypeInfo* FAngelscriptType::DelegateTypeInfo = nullptr;
@@ -36,13 +62,10 @@ FString FAngelscriptType::GetBoundClassName(UClass* Class)
 
 struct FAngelscriptTypeDatabase
 {
-	TArray<TSharedRef<FAngelscriptType>> RegisteredTypes;
-	TMap<FString, TSharedRef<FAngelscriptType>> TypesByAngelscriptName;
-	TMap<UClass*, TSharedRef<FAngelscriptType>> TypesByClass;
-	TMap<void*, TSharedRef<FAngelscriptType>> TypesByData;
-
+	TCompactMap<asCTypeInfo*, FAngelscriptType*> RegisteredTypesByTypeInfo;
 	TArray<FAngelscriptType::FTypeFinder> TypeFinders;
-	TArray<TSharedRef<FAngelscriptType>> TypesImplementingProperties;
+	TArray<FAngelscriptType*> TypesImplementingProperties;
+	TArray<FAngelscriptType*> TypesImplementingUStructs;
 
 	static FAngelscriptTypeDatabase& Get()
 	{
@@ -51,129 +74,49 @@ struct FAngelscriptTypeDatabase
 	}
 };
 
-const TArray<TSharedRef<FAngelscriptType>>& FAngelscriptType::GetTypes()
-{
-	auto& Database = FAngelscriptTypeDatabase::Get();
-	return Database.RegisteredTypes;
-}
-
-void FAngelscriptType::Register(TSharedRef<FAngelscriptType> Type)
-{
-	auto& Database = FAngelscriptTypeDatabase::Get();
-	Database.RegisteredTypes.Add(Type);
-
-	FString AngelscriptName = Type->GetAngelscriptTypeName();
-	if (!Database.TypesByAngelscriptName.Contains(AngelscriptName))
-	{
-		Database.TypesByAngelscriptName.Add(AngelscriptName, Type);
-	}
-	else
-	{
-		UE_LOG(Angelscript, Error, TEXT("Angelscript type %s already exists!"), *AngelscriptName);
-		ensure(false);
-		return;
-	}
-
-	UClass* Class = Type->GetClass(FAngelscriptTypeUsage::DefaultUsage);
-	if (Class != nullptr)
-	{
-		if (!Database.TypesByClass.Contains(Class))
-		{
-			Database.TypesByClass.Add(Class, Type);
-		}
-		else
-		{
-			UE_LOG(Angelscript, Error, TEXT("Angelscript type %s is bound to UClass %s that already has a binding!"),
-				*AngelscriptName, *Class->GetName());
-			ensure(false);
-		}
-	}
-
-	void* Data = Type->GetData();
-	if (Data != nullptr)
-	{
-		if (!Database.TypesByData.Contains(Data))
-		{
-			Database.TypesByData.Add(Data, Type);
-		}
-		else
-		{
-			UE_LOG(Angelscript, Error, TEXT("Angelscript type %s is bound to Data 0x%x that already has a binding!"),
-				*AngelscriptName, Data);
-			ensure(false);
-		}
-	}
-
-	if (Type->CanQueryPropertyType())
-	{
-		Database.TypesImplementingProperties.Add(Type);
-	}
-}
-
-void FAngelscriptType::RegisterAlias(const FString& Alias, TSharedRef<FAngelscriptType> Type)
-{
-	auto& Database = FAngelscriptTypeDatabase::Get();
-	Database.TypesByAngelscriptName.Add(Alias, Type);
-}
-
 void FAngelscriptType::RegisterTypeFinder(FTypeFinder Finder)
 {
 	auto& Database = FAngelscriptTypeDatabase::Get();
 	Database.TypeFinders.Add(Finder);
 }
 
-TSharedPtr<FAngelscriptType> FAngelscriptType::GetByAngelscriptTypeName(const FString& Name)
+const TArray<FAngelscriptType*>& FAngelscriptType::GetCustomTypesImplementingUStructs()
 {
-	auto* Found = FAngelscriptTypeDatabase::Get().TypesByAngelscriptName.Find(Name);
-	if (Found == nullptr)
-		return nullptr;
-	else
-		return *Found;
+	return FAngelscriptTypeDatabase::Get().TypesImplementingUStructs;
 }
 
-TSharedPtr<FAngelscriptType> FAngelscriptType::GetByClass(UClass* ForClass)
-{
-	auto* Found = FAngelscriptTypeDatabase::Get().TypesByClass.Find(ForClass);
-	if (Found == nullptr)
-		return nullptr;
-	else
-		return *Found;
-}
-
-TSharedPtr<FAngelscriptType> FAngelscriptType::GetByData(void* ForData)
-{
-	auto* Found = FAngelscriptTypeDatabase::Get().TypesByData.Find(ForData);
-	if (Found == nullptr)
-		return nullptr;
-	else
-		return *Found;
-}
-
-TSharedPtr<FAngelscriptType> FAngelscriptType::GetByProperty(FProperty* Property, bool bQueryTypeFinders)
+void FAngelscriptType::Register(FAngelscriptBinds& Binds, FAngelscriptType* Type)
 {
 	auto& Database = FAngelscriptTypeDatabase::Get();
 
-	// Query any Type Finders that were registered for a type
-	if (bQueryTypeFinders)
+	asCTypeInfo* TypeInfo = (asCTypeInfo*)Binds.GetTypeInfo();
+	if (TypeInfo != nullptr)
+		Database.RegisteredTypesByTypeInfo.Add(TypeInfo, Type);
+
+	if (Type->CanQueryPropertyType())
 	{
-		FAngelscriptTypeUsage Usage;
-		for (auto& Finder : Database.TypeFinders)
-		{
-			if (Finder(Property, Usage))
-				return Usage.Type;
-		}
+		Database.TypesImplementingProperties.Add(Type);
 	}
 
-	// Type finders didn't result in anything, query the list of
-	// types that implement properties.
-	for (auto& CheckType : Database.TypesImplementingProperties)
+	if (Type->GetUnrealStruct(FAngelscriptTypeUsage()) != nullptr)
 	{
-		if (CheckType->MatchesProperty(FAngelscriptTypeUsage::DefaultUsage, Property, FAngelscriptType::EPropertyMatchType::TypeFinder))
-			return CheckType;
+		Database.TypesImplementingUStructs.Add(Type);
+	}
+}
+
+void FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType* Type)
+{
+	auto& Database = FAngelscriptTypeDatabase::Get();
+
+	if (Type->CanQueryPropertyType())
+	{
+		Database.TypesImplementingProperties.Add(Type);
 	}
 
-	// No implementing type found
-	return nullptr;
+	if (Type->GetUnrealStruct(FAngelscriptTypeUsage()) != nullptr)
+	{
+		Database.TypesImplementingUStructs.Add(Type);
+	}
 }
 
 FString FAngelscriptType::GetAngelscriptDeclaration(const FAngelscriptTypeUsage& Usage, EAngelscriptDeclarationMode Mode) const
@@ -200,7 +143,7 @@ FString FAngelscriptType::GetAngelscriptDeclaration(const FAngelscriptTypeUsage&
 
 FString FAngelscriptTypeUsage::GetAngelscriptDeclaration(FAngelscriptType::EAngelscriptDeclarationMode Mode) const
 {
-	if (!Type.IsValid())
+	if (Type == nullptr)
 		return TEXT("void");
 
 	FString Decl;
@@ -214,24 +157,12 @@ FString FAngelscriptTypeUsage::GetAngelscriptDeclaration(FAngelscriptType::EAnge
 
 UClass* FAngelscriptTypeUsage::GetClass() const
 {
-	if (!Type.IsValid())
+	if (Type == nullptr)
 		return nullptr;
 
 	UClass* Class = Type->GetClass(*this);
 	if (Class != nullptr)
 		return Class;
-
-	// Might need to look it up from the scriptclass instead
-	if (ScriptClass != nullptr)
-	{
-		if (ScriptClass->GetFlags() & asOBJ_SCRIPT_OBJECT)
-		{
-			if (ScriptClass->GetFlags() & asOBJ_REF)
-			{
-				return (UClass*)ScriptClass->GetUserData();
-			}
-		}
-	}
 
 	return nullptr;
 }
@@ -242,15 +173,22 @@ FAngelscriptTypeUsage FAngelscriptTypeUsage::FromProperty(FProperty* Property)
 
 	// Query any Type Finders that were registered for a type
 	auto& Database = FAngelscriptTypeDatabase::Get();
-	for (auto& Finder : Database.TypeFinders)
+	for (auto TypeFinder : Database.TypeFinders)
 	{
-		if (Finder(Property, Usage))
+		if (TypeFinder(Property, Usage))
 			break;
 	}
 
-	if (!Usage.Type.IsValid())
+	if (!Usage.IsValid())
 	{
-		Usage.Type = FAngelscriptType::GetByProperty(Property, false);
+		for (auto Type : Database.TypesImplementingProperties)
+		{
+			if (Type->MatchesProperty(Usage, Property, FAngelscriptType::EPropertyMatchType::TypeFinder))
+			{
+				Usage.Type = Type;
+				break;
+			}
+		}
 	}
 
 	if (Property->HasAnyPropertyFlags(CPF_ConstParm) || (Property->AngelscriptPropertyFlags & APF_CppConst) != 0)
@@ -303,34 +241,68 @@ FAngelscriptTypeUsage FAngelscriptTypeUsage::FromDataType(const asCDataType& Dat
 FAngelscriptTypeUsage FAngelscriptTypeUsage::FromClass(UClass* Class)
 {
 	FAngelscriptTypeUsage Usage;
-	Usage.Type = FAngelscriptType::GetByClass(Class);
-	if (!Usage.Type.IsValid())
-	{
-		UASClass* ASClass = Cast<UASClass>(Class);
-		if (ASClass != nullptr && ASClass->ScriptTypePtr != nullptr)
-		{
-			Usage.Type = FAngelscriptType::GetScriptObject();
-			Usage.ScriptClass = (asITypeInfo*)ASClass->ScriptTypePtr;
-		}
-	}
+	Usage.Type = FAngelscriptType::TYPE_UObject;
 
+	UClass* CheckClass = Class->GetMostUpToDateClass();
+	if (CheckClass->ScriptTypePtr == nullptr)
+		return FAngelscriptTypeUsage();
+
+	Usage.ScriptType = (asCTypeInfo*)CheckClass->ScriptTypePtr;
+	return Usage;
+}
+
+FAngelscriptTypeUsage FAngelscriptTypeUsage::FromEnum(UEnum* Enum)
+{
+	FAngelscriptTypeUsage Usage;
+	Usage.Type = FAngelscriptType::TYPE_UEnum;
+
+	asCTypeInfo* BoundScriptType = FAngelscriptManager::Get().BoundTypesForUnrealReflection.FindRef(Enum);
+	if (BoundScriptType == nullptr)
+		return FAngelscriptTypeUsage();
+
+	Usage.ScriptType = BoundScriptType;
 	return Usage;
 }
 
 FAngelscriptTypeUsage FAngelscriptTypeUsage::FromStruct(UScriptStruct* Struct)
 {
 	FAngelscriptTypeUsage Usage;
-	Usage.Type = FAngelscriptType::GetByData(Struct);
-	if (!Usage.Type.IsValid())
-	{
-		UASStruct* ASStruct = Cast<UASStruct>(Struct);
-		if (ASStruct != nullptr && ASStruct->ScriptType != nullptr)
-		{
-			Usage.Type = FAngelscriptType::GetScriptStruct();
-			Usage.ScriptClass = (asITypeInfo*)ASStruct->ScriptType;
-		}
-	}
+	Usage.Type = FAngelscriptType::TYPE_UStruct;
 
+	UASStruct* ASStruct = Cast<UASStruct>(Struct->GetNewestVersion());
+	if (ASStruct != nullptr)
+	{
+		if (!ensure(ASStruct->ScriptType != nullptr))
+			return FAngelscriptTypeUsage();
+		Usage.ScriptType = (asCTypeInfo*)ASStruct->ScriptType;
+		return Usage;
+	}
+	else
+	{
+		asCTypeInfo* BoundScriptType = FAngelscriptManager::Get().BoundTypesForUnrealReflection.FindRef(Struct);
+		if (BoundScriptType == nullptr)
+			return FAngelscriptTypeUsage();
+
+		Usage.ScriptType = BoundScriptType;
+		return Usage;
+	}
+}
+
+FAngelscriptTypeUsage FAngelscriptTypeUsage::FromDelegate(UDelegateFunction* Delegate)
+{
+	FAngelscriptTypeUsage Usage;
+	if (Delegate->IsA<USparseDelegateFunction>())
+		Usage.Type = FAngelscriptType::TYPE_SparseDelegate;
+	else if (Delegate->HasAnyFunctionFlags(FUNC_MulticastDelegate))
+		Usage.Type = FAngelscriptType::TYPE_MulticastDelegate;
+	else
+		Usage.Type = FAngelscriptType::TYPE_Delegate;
+
+	asCTypeInfo* BoundScriptType = FAngelscriptManager::Get().BoundTypesForUnrealReflection.FindRef(Delegate);
+	if (BoundScriptType == nullptr)
+		return FAngelscriptTypeUsage();
+
+	Usage.ScriptType = BoundScriptType;
 	return Usage;
 }
 
@@ -338,8 +310,6 @@ FAngelscriptTypeUsage FAngelscriptTypeUsage::FromParam(asIScriptFunction* Functi
 {
 	int TypeId;
 	asDWORD Flags;
-	
-	// TODO: Default values
 
 	Function->GetParam(ParamIndex, &TypeId, &Flags);
 
@@ -356,99 +326,126 @@ FAngelscriptTypeUsage FAngelscriptTypeUsage::FromTypeId(int32 TypeId)
 	// Look up numerical types
 	switch (TypeId & asTYPEID_MASK_SEQNBR)
 	{
-	case asTYPEID_BOOL: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("bool")); break;
-	case asTYPEID_INT8: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("int8")); break;
-	case asTYPEID_INT16: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("int16")); break;
-	case asTYPEID_INT32: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("int")); break;
-	case asTYPEID_INT64: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("int64")); break;
-	case asTYPEID_UINT8: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("uint8")); break;
-	case asTYPEID_UINT16: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("uint16")); break;
-	case asTYPEID_UINT32: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("uint")); break;
-	case asTYPEID_UINT64: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("uint64")); break;
-	case asTYPEID_FLOAT32: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("float32")); break;
-	case asTYPEID_FLOAT64: Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(TEXT("float64")); break;
+	case asTYPEID_BOOL: Usage.Type = FAngelscriptType::TYPE_bool; break;
+	case asTYPEID_INT8: Usage.Type = FAngelscriptType::TYPE_int8; break;
+	case asTYPEID_INT16: Usage.Type = FAngelscriptType::TYPE_int16; break;
+	case asTYPEID_INT32: Usage.Type = FAngelscriptType::TYPE_int32; break;
+	case asTYPEID_INT64: Usage.Type = FAngelscriptType::TYPE_int64; break;
+	case asTYPEID_UINT8: Usage.Type = FAngelscriptType::TYPE_uint8; break;
+	case asTYPEID_UINT16: Usage.Type = FAngelscriptType::TYPE_uint16; break;
+	case asTYPEID_UINT32: Usage.Type = FAngelscriptType::TYPE_uint32; break;
+	case asTYPEID_UINT64: Usage.Type = FAngelscriptType::TYPE_uint64; break;
+	case asTYPEID_FLOAT32: Usage.Type = FAngelscriptType::TYPE_float32; break;
+	case asTYPEID_FLOAT64: Usage.Type = FAngelscriptType::TYPE_float64; break;
 	}
 
 	// Look up other script types
-	if(!Usage.Type.IsValid())
+	if(Usage.Type != nullptr)
+		return Usage;
+
+	auto& Manager = FAngelscriptManager::Get();
+	asCTypeInfo* ScriptType = (asCTypeInfo*)Manager.Engine->GetTypeInfoById(TypeId);
+	if (ScriptType != nullptr)
 	{
-		auto& Manager = FAngelscriptManager::Get();
-		asCTypeInfo* ScriptType = (asCTypeInfo*)Manager.Engine->GetTypeInfoById(TypeId);
-		if (ScriptType != nullptr)
+		void* UserData = (void*)ScriptType->plainUserData;
+		if (ScriptType->flags & asOBJ_VALUE)
 		{
-			// Script objects use a specialized type that isn't in the normal by-name map
-			if (ScriptType->flags & asOBJ_SCRIPT_OBJECT)
+			FAngelscriptType* CustomType = nullptr;
+			if (!(ScriptType->flags & asOBJ_SCRIPT_OBJECT))
 			{
-				if (ScriptType->flags & asOBJ_VALUE)
+				// This is a value type bound from C++. We may have a custom specified FAngelscriptType for it
+				asCObjectType* TemplateBaseType = ((asCObjectType*)ScriptType)->templateBaseType;
+				if (TemplateBaseType != nullptr)
+					CustomType = FAngelscriptTypeDatabase::Get().RegisteredTypesByTypeInfo.FindRef(TemplateBaseType);
+				else
+					CustomType = FAngelscriptTypeDatabase::Get().RegisteredTypesByTypeInfo.FindRef(ScriptType);
+			}
+
+			if (CustomType != nullptr)
+			{
+				Usage.Type = CustomType;
+				Usage.ScriptType = ScriptType;
+			}
+			else if (UserData == FAngelscriptType::TAG_UserData_Delegate)
+			{
+				Usage.Type = FAngelscriptType::TYPE_Delegate;
+				Usage.ScriptType = ScriptType;
+			}
+			else if (UserData == FAngelscriptType::TAG_UserData_Multicast_Delegate)
+			{
+				Usage.Type = FAngelscriptType::TYPE_MulticastDelegate;
+				Usage.ScriptType = ScriptType;
+			}
+			else if (UserData == nullptr)
+			{
+				if (ScriptType->flags & asOBJ_SCRIPT_OBJECT)
 				{
-					void* UserData = (void*)ScriptType->plainUserData;
-					if (UserData == FAngelscriptType::TAG_UserData_Delegate)
+					// This is a script struct that has not generated an unreal type yet
+					Usage.Type = FAngelscriptType::TYPE_UStruct;
+					Usage.ScriptType = ScriptType;
+				}
+				else
+				{
+					// Unknown type
+					return FAngelscriptTypeUsage();
+				}
+			}
+			else
+			{
+				UObject* UserObj = (UObject*)UserData;
+				UDelegateFunction* DelegateSignature = Cast<UDelegateFunction>(UserObj);
+				if (DelegateSignature != nullptr)
+				{
+					if (DelegateSignature->IsA<USparseDelegateFunction>())
 					{
-						Usage.Type = FAngelscriptType::GetScriptDelegate();
+						Usage.Type = FAngelscriptType::TYPE_SparseDelegate;
+						Usage.ScriptType = ScriptType;
 					}
-					else if (UserData == FAngelscriptType::TAG_UserData_Multicast_Delegate)
+					else if (DelegateSignature->HasAnyFunctionFlags(FUNC_MulticastDelegate))
 					{
-						Usage.Type = FAngelscriptType::GetScriptMulticastDelegate();
-					}
-					else if (UserData == nullptr)
-					{
-						Usage.Type = FAngelscriptType::GetScriptStruct();
+						Usage.Type = FAngelscriptType::TYPE_MulticastDelegate;
+						Usage.ScriptType = ScriptType;
 					}
 					else
 					{
-						UObject* UserObj = (UObject*)UserData;
-						UDelegateFunction* DelegateSignature = Cast<UDelegateFunction>(UserObj);
-						if (DelegateSignature != nullptr)
-						{
-							if (DelegateSignature->HasAnyFunctionFlags(FUNC_MulticastDelegate))
-								Usage.Type = FAngelscriptType::GetScriptMulticastDelegate();
-							else
-								Usage.Type = FAngelscriptType::GetScriptDelegate();
-						}
-						else
-						{
-							Usage.Type = FAngelscriptType::GetScriptStruct();
-						}
+						Usage.Type = FAngelscriptType::TYPE_Delegate;
+						Usage.ScriptType = ScriptType;
 					}
 				}
 				else
-					Usage.Type = FAngelscriptType::GetScriptObject();
-
-				Usage.ScriptClass = ScriptType;
-				return Usage;
-			}
-
-			if (ScriptType->flags & asOBJ_ENUM)
-			{
-				if (ScriptType->module != nullptr)
 				{
-					// This is a script enum, so we should use our generic script enum type
-					Usage.Type = FAngelscriptType::GetScriptEnum();
-					Usage.ScriptClass = ScriptType;
-					return Usage;
+					Usage.Type = FAngelscriptType::TYPE_UStruct;
+					Usage.ScriptType = ScriptType;
 				}
 			}
-
-			Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(ANSI_TO_TCHAR(ScriptType->GetName()));
-			Usage.ScriptClass = ScriptType;
 
 			// Add type usage for template subtypes
-			if (ScriptType->flags & asOBJ_VALUE)
+			asCObjectType* ObjectType = (asCObjectType*)ScriptType;
+			for (int32 i = 0, SubTypeCount = ObjectType->templateSubTypes.GetLength(); i < SubTypeCount; ++i)
 			{
-				asCObjectType* ObjectType = (asCObjectType*)ScriptType;
-				for (int32 i = 0, SubTypeCount = ObjectType->templateSubTypes.GetLength(); i < SubTypeCount; ++i)
+				FAngelscriptTypeUsage SubTypeUsage = FAngelscriptTypeUsage::FromDataType(ObjectType->templateSubTypes[i]);
+				if (!SubTypeUsage.IsValid())
 				{
-					FAngelscriptTypeUsage SubTypeUsage = FAngelscriptTypeUsage::FromDataType(ObjectType->templateSubTypes[i]);
-					if (!SubTypeUsage.IsValid())
-					{
-						Usage.Type = nullptr;
-						Usage.SubTypes.Empty();
-						break;
-					}
-
-					Usage.SubTypes.Add(MoveTemp(SubTypeUsage));
+					Usage.Type = nullptr;
+					Usage.SubTypes.Empty();
+					break;
 				}
+
+				Usage.SubTypes.Add(MoveTemp(SubTypeUsage));
 			}
+		}
+		else if (ScriptType->flags & asOBJ_ENUM)
+		{
+			if (ScriptType->module != nullptr || ScriptType->GetUserData() != nullptr)
+			{
+				Usage.Type = FAngelscriptType::TYPE_UEnum;
+				Usage.ScriptType = ScriptType;
+			}
+		}
+		else
+		{
+			Usage.Type = FAngelscriptType::TYPE_UObject;
+			Usage.ScriptType = ScriptType;
 		}
 	}
 
@@ -461,7 +458,8 @@ bool FAngelscriptTypeUsage::operator==(const FAngelscriptTypeUsage& Other) const
 		&& Type == Other.Type
 		&& SubTypes == Other.SubTypes
 		&& bIsConst == Other.bIsConst
-		&& (ScriptClass == Other.ScriptClass || !Type.IsValid() || Type->IsTypeEquivalent(*this, Other));
+		&& TypeIndex == Other.TypeIndex
+		&& (Type == nullptr || Type->IsTypeEquivalent(*this, Other));
 }
 
 bool FAngelscriptTypeUsage::EqualsUnqualified(const FAngelscriptTypeUsage& Other) const
@@ -480,11 +478,14 @@ bool FAngelscriptTypeUsage::EqualsUnqualified(const FAngelscriptTypeUsage& Other
 	}
 
 	return Type == Other.Type
-		&& (ScriptClass == Other.ScriptClass || !Type.IsValid() || Type->IsTypeEquivalent(*this, Other));
+		&& (Type == nullptr || Type->IsTypeEquivalent(*this, Other));
 }
 
 FString FAngelscriptTypeUsage::GetFriendlyTypeName() const
 {
+	if (Type == nullptr)
+		return TEXT("UNKNOWN");
+
 	if (SubTypes.Num() == 0)
 	{
 		return Type->GetAngelscriptTypeName(*this);
@@ -503,85 +504,6 @@ FString FAngelscriptTypeUsage::GetFriendlyTypeName() const
 	TypeName += ">";
 
 	return TypeName;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::GetScriptObject()
-{
-	static TSharedPtr<FAngelscriptType> ScriptObjectType;
-	return ScriptObjectType;
-}
-
-void FAngelscriptType::SetScriptObject(TSharedPtr<FAngelscriptType> Type)
-{
-	GetScriptObject() = Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::GetScriptStruct()
-{
-	static TSharedPtr<FAngelscriptType> ScriptStructType;
-	return ScriptStructType;
-}
-
-void FAngelscriptType::SetScriptStruct(TSharedPtr<FAngelscriptType> Type)
-{
-	GetScriptStruct() = Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::GetScriptDelegate()
-{
-	static TSharedPtr<FAngelscriptType> ScriptDelegateType;
-	return ScriptDelegateType;
-}
-
-void FAngelscriptType::SetScriptDelegate(TSharedPtr<FAngelscriptType> Type)
-{
-	GetScriptDelegate() = Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::GetScriptMulticastDelegate()
-{
-	static TSharedPtr<FAngelscriptType> ScriptMulticastDelegateType;
-	return ScriptMulticastDelegateType;
-}
-
-void FAngelscriptType::SetScriptMulticastDelegate(TSharedPtr<FAngelscriptType> Type)
-{
-	GetScriptMulticastDelegate() = Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::GetScriptEnum()
-{
-	static TSharedPtr<FAngelscriptType> ScriptEnumType;
-	return ScriptEnumType;
-}
-
-void FAngelscriptType::SetScriptEnum(TSharedPtr<FAngelscriptType> Type)
-{
-	GetScriptEnum() = Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::ScriptFloatType()
-{
-	static TSharedPtr<FAngelscriptType> Type;
-	return Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::ScriptDoubleType()
-{
-	static TSharedPtr<FAngelscriptType> Type;
-	return Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::ScriptFloatParamExtendedToDoubleType()
-{
-	static TSharedPtr<FAngelscriptType> Type;
-	return Type;
-}
-
-TSharedPtr<FAngelscriptType>& FAngelscriptType::ScriptBoolType()
-{
-	static TSharedPtr<FAngelscriptType> Type;
-	return Type;
 }
 
 FString FAngelscriptType::BuildFunctionDeclaration(const FAngelscriptTypeUsage& ReturnType, const FString& FunctionName, const TArray<FAngelscriptTypeUsage>& ArgumentTypes, const TArray<FString>& ArgumentNames, const TArray<FString>& ArgumentDefaults, bool bConstMethod)
@@ -664,7 +586,7 @@ bool FAngelscriptType::GetDebuggerValueFromFunction(asIScriptFunction* InScriptF
 			return false;
 		if (ScriptFunction->GetParamCount() == 1)
 		{
-			if (ScriptFunction->hiddenArgumentIndex != 0 || ScriptFunction->hiddenArgumentDefault != "__WorldContext")
+			if (ScriptFunction->CompileData->hiddenArgumentIndex != 0 || ScriptFunction->CompileData->hiddenArgumentDefault != "__WorldContext")
 				return false;
 			else
 				bHasWorldContext = true;

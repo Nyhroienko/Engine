@@ -118,7 +118,7 @@ void ULatentAutomationCommand::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	DOREPLIFETIME(ULatentAutomationCommand, bAlsoRunOnClient);
 
 	// Replicate variables from angelscript
-	if (GetClass()->ScriptTypePtr != nullptr)
+	if (GetClass()->ScriptTypePtr != nullptr && GetClass()->HasAnyClassFlags(CLASS_Native))
 	{
 		GetClass()->GetLifetimeScriptReplicationList(OutLifetimeProps);
 	}

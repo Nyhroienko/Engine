@@ -8,14 +8,14 @@
 
 struct FBoxSphereBoundsType : TAngelscriptBaseStructType<FBoxSphereBounds>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FBoxSphereBounds");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -27,7 +27,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FBoxSphereBounds(FAngelscriptB
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FBoxSphereBounds_ = FAngelscriptBinds::ValueClass<FBoxSphereBounds>("FBoxSphereBounds", Flags);
-	FAngelscriptType::Register(MakeShared<FBoxSphereBoundsType>());
+	FAngelscriptType::Register(FBoxSphereBounds_, new FBoxSphereBoundsType());
 	FBoxSphereBounds_.SetTypeUserData(TBaseStructure<FBoxSphereBounds>::Get());
 
 	FBoxSphereBounds_.Constructor("void f()", [](FBoxSphereBounds* Address)

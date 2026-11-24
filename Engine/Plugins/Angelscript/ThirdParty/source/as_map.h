@@ -332,7 +332,7 @@ public:
 	using TKey = uint64;
 private:
 
-	TMultiMap<TKey, OBJ> InnerMap;
+	TCompactMultiMap<TKey, OBJ> InnerMap;
 
 	inline bool Matches(OBJ value, const char* name, const asSNameSpace* ns) const
 	{

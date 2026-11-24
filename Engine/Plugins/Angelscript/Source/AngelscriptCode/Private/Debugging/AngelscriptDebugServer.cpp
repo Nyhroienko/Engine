@@ -488,7 +488,7 @@ void FAngelscriptDebugServer::ProcessScriptLine(class asCContext* Context)
 			TSharedPtr<FFileBreakpoints>& ActiveBreakpoints = SectionBreakpoints.FindOrAdd(Section);
 			if (!ActiveBreakpoints.IsValid())
 			{
-				TSharedPtr<FFileBreakpoints>& BreakpointStore = Breakpoints.FindOrAdd(ANSI_TO_TCHAR(Context->m_currentFunction->module->baseModuleName.AddressOf()));
+				TSharedPtr<FFileBreakpoints>& BreakpointStore = Breakpoints.FindOrAdd(ANSI_TO_TCHAR(Context->m_currentFunction->module->GetBaseModuleName().AddressOf()));
 				if (!BreakpointStore.IsValid())
 				{
 					BreakpointStore = MakeShared<FFileBreakpoints>();
@@ -1218,27 +1218,32 @@ void FAngelscriptDebugServer::GoToDefinition(const FAngelscriptGoToDefinition Go
 	}
 
 	// Could be a property inside a class
-	TSharedPtr<FAngelscriptType> Type = FAngelscriptType::GetByAngelscriptTypeName(GoTo.TypeName);
-	if (Type.IsValid())
+	if (TypeInfo != nullptr)
 	{
-		UClass* AssociatedClass = Type->GetClass(FAngelscriptTypeUsage::DefaultUsage);
-		if (AssociatedClass != nullptr)
+		FAngelscriptTypeUsage Type = FAngelscriptTypeUsage::FromTypeId(TypeInfo->GetTypeId());
+		if (Type.IsValid())
 		{
-			FProperty* Property = AssociatedClass->FindPropertyByName(*GoTo.SymbolName);
-			if (Property != nullptr)
+			UClass* AssociatedClass = Type.GetClass();
+			if (AssociatedClass != nullptr)
 			{
-				FSourceCodeNavigation::NavigateToProperty(Property);
-				return;
+				FProperty* Property = AssociatedClass->FindPropertyByName(*GoTo.SymbolName);
+				if (Property != nullptr)
+				{
+					FSourceCodeNavigation::NavigateToProperty(Property);
+					return;
+				}
 			}
 		}
 	}
 
 	// Direct type lookups
+	asITypeInfo* SymbolTypeInfo = Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*GoTo.SymbolName));
+	if (SymbolTypeInfo != nullptr)
 	{
-		TSharedPtr<FAngelscriptType> SymbolType = FAngelscriptType::GetByAngelscriptTypeName(GoTo.SymbolName);
+		FAngelscriptTypeUsage SymbolType = FAngelscriptTypeUsage::FromTypeId(SymbolTypeInfo->GetTypeId());
 		if (SymbolType.IsValid())
 		{
-			UClass* AssociatedClass = SymbolType->GetClass(FAngelscriptTypeUsage::DefaultUsage);
+			UClass* AssociatedClass = SymbolType.GetClass();
 			if (AssociatedClass != nullptr)
 			{
 				FSourceCodeNavigation::NavigateToClass(AssociatedClass);
@@ -1425,7 +1430,7 @@ void FAngelscriptDebugServer::SendDebugDatabase(FSocket* Client)
 		auto FuncDesc = MakeShared<FJsonObject>();
 
 		int32 ArgCount = ScriptFunction->GetParamCount();
-		int32 HiddenParam = ((asCScriptFunction*)ScriptFunction)->hiddenArgumentIndex;
+		int32 HiddenParam = ((asCScriptFunction*)ScriptFunction)->CompileData->hiddenArgumentIndex;
 		asCObjectType* ObjType = ((asCScriptFunction*)ScriptFunction)->objectType;
 
 		asDWORD Flags;
@@ -1577,12 +1582,12 @@ void FAngelscriptDebugServer::SendDebugDatabase(FSocket* Client)
 
 		FuncDesc->SetArrayField(TEXT("args"), ArgDesc);
 
-		if (ScriptFunction->determinesOutputTypeArgumentIndex != -1)
+		if (ScriptFunction->CompileData->determinesOutputTypeArgumentIndex != -1)
 		{
-			if (ScriptFunction->hiddenArgumentIndex != -1 && ScriptFunction->hiddenArgumentIndex < ScriptFunction->determinesOutputTypeArgumentIndex)
-				FuncDesc->SetNumberField(TEXT("outputTypeIndex"), ScriptFunction->determinesOutputTypeArgumentIndex-1);
+			if (ScriptFunction->CompileData->hiddenArgumentIndex != -1 && ScriptFunction->CompileData->hiddenArgumentIndex < ScriptFunction->CompileData->determinesOutputTypeArgumentIndex)
+				FuncDesc->SetNumberField(TEXT("outputTypeIndex"), ScriptFunction->CompileData->determinesOutputTypeArgumentIndex-1);
 			else
-				FuncDesc->SetNumberField(TEXT("outputTypeIndex"), ScriptFunction->determinesOutputTypeArgumentIndex);
+				FuncDesc->SetNumberField(TEXT("outputTypeIndex"), ScriptFunction->CompileData->determinesOutputTypeArgumentIndex);
 		}
 
 		if (!ScriptFunction->IsProperty())
@@ -1750,19 +1755,19 @@ void FAngelscriptDebugServer::SendDebugDatabase(FSocket* Client)
 			TypeDesc->SetArrayField(TEXT("subtypes"), SubTypes);
 		}
 
-		auto ASType = FAngelscriptType::GetByAngelscriptTypeName(TypeName);
+		auto ASType = FAngelscriptTypeUsage::FromTypeId(ScriptType->GetTypeId());
 		if (ASType.IsValid())
 		{
-			UClass* ClassPtr = ASType->GetClass(FAngelscriptTypeUsage::DefaultUsage);
+			UClass* ClassPtr = ASType.GetClass();
 			if (ClassPtr != nullptr)
 			{
 				UClass* SuperPtr = ClassPtr->GetSuperClass();
 				while (SuperPtr != nullptr)
 				{
-					auto SuperType = FAngelscriptType::GetByClass(SuperPtr);
+					auto SuperType = FAngelscriptTypeUsage::FromClass(SuperPtr);
 					if (SuperType.IsValid())
 					{
-						TypeDesc->SetStringField(TEXT("inherits"), SuperType->GetAngelscriptTypeName());
+						TypeDesc->SetStringField(TEXT("inherits"), SuperType.GetAngelscriptTypeName());
 						break;
 					}
 
@@ -2422,7 +2427,7 @@ bool FAngelscriptDebugServer::GetDebuggerValue(const FString& Path, FDebuggerVal
 				auto Usage = FAngelscriptTypeUsage::FromTypeId(ThisTypeId);
 
 				bool bIsHandle = true;
-				if (Usage.ScriptClass != nullptr && (Usage.ScriptClass->GetFlags() & asOBJ_VALUE) != 0)
+				if (Usage.ScriptType != nullptr && (Usage.ScriptType->GetFlags() & asOBJ_VALUE) != 0)
 					bIsHandle = false;
 
 				void* Address = bIsHandle ? &StackFrameThis.Last() : StackFrameThis.Last();
@@ -2708,7 +2713,7 @@ bool FAngelscriptDebugServer::GetDebuggerScope(const FString& Path, FDebuggerSco
 					auto Usage = FAngelscriptTypeUsage::FromTypeId(ThisTypeId);
 
 					bool bIsHandle = true;
-					if (Usage.ScriptClass != nullptr && (Usage.ScriptClass->GetFlags() & asOBJ_VALUE) != 0)
+					if (Usage.ScriptType != nullptr && (Usage.ScriptType->GetFlags() & asOBJ_VALUE) != 0)
 						bIsHandle = false;
 
 					void* Address = bIsHandle ? &ThisPtr : ThisPtr;

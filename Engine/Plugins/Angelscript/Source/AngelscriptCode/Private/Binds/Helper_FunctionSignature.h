@@ -81,7 +81,7 @@ struct FAngelscriptFunctionSignature
 	}
 
 #if WITH_EDITOR
-	FAngelscriptFunctionSignature(TSharedRef<FAngelscriptType> InType, UFunction* InFunction, const TCHAR* OverrideName = nullptr)
+	FAngelscriptFunctionSignature(const FAngelscriptTypeUsage& InType, UFunction* InFunction, const TCHAR* OverrideName = nullptr)
 	{
 		InitFromFunction(InType, InFunction, OverrideName);
 	}
@@ -133,7 +133,7 @@ struct FAngelscriptFunctionSignature
 		return OutScriptName;
 	}
 	
-	static FString GetScriptNamespaceForClass(TSharedRef<FAngelscriptType> InType, UFunction* InFunction)
+	static FString GetScriptNamespaceForClass(const FAngelscriptTypeUsage& InType, UFunction* InFunction)
 	{
 		FString Namespace;
 
@@ -147,7 +147,7 @@ struct FAngelscriptFunctionSignature
 		}
 		else
 		{
-			Namespace = InType->GetAngelscriptTypeName();
+			Namespace = InType.GetAngelscriptTypeName();
 		}
 
 		// Remove the first prefix that matches the start of the namespace
@@ -188,7 +188,7 @@ struct FAngelscriptFunctionSignature
 		return Namespace;
 	}
 
-	void InitFromFunction(TSharedRef<FAngelscriptType> InType, UFunction* InFunction, const TCHAR* OverrideName = nullptr)
+	void InitFromFunction(const FAngelscriptTypeUsage& InType, UFunction* InFunction, const TCHAR* OverrideName = nullptr)
 	{
 		Function = InFunction;
 
@@ -291,7 +291,7 @@ struct FAngelscriptFunctionSignature
 			// If our class is marked as `ScriptMixin` or function as `ScriptMethod`, and our argument matches, bind it as a member
 			if (ArgumentTypes.Num() > 0 && (ArgumentTypes[0].IsObjectPointer() || ArgumentTypes[0].bIsReference))
 			{
-				const FString FirstParamType = ArgumentTypes[0].Type->GetAngelscriptTypeName();
+				const FString FirstParamType = ArgumentTypes[0].GetAngelscriptTypeName();
 				const FString& MixinClasses = Function->GetOuterUClass()->GetMetaData(NAME_Signature_ScriptMixin);
 
 				FString FoundMixin;
@@ -365,7 +365,7 @@ struct FAngelscriptFunctionSignature
 		}
 		else
 		{
-			ClassName = InType->GetAngelscriptTypeName();
+			ClassName = InType.GetAngelscriptTypeName();
 			TargetType = EBindTargetType::Method;
 		}
 
@@ -387,7 +387,7 @@ struct FAngelscriptFunctionSignature
 	}
 #endif
 
-	void InitFromDB(TSharedRef<FAngelscriptType> InType, UFunction* InFunction, const FAngelscriptMethodBind& DBBind, bool bInitTypes)
+	void InitFromDB(const FAngelscriptTypeUsage& InType, UFunction* InFunction, const FAngelscriptMethodBind& DBBind, bool bInitTypes)
 	{
 		Function = InFunction;
 		Declaration = DBBind.Declaration;
@@ -396,7 +396,7 @@ struct FAngelscriptFunctionSignature
 		TargetType = (EBindTargetType)DBBind.BindTargetType;
 		bNotAngelscriptProperty = DBBind.bNotAngelscriptProperty;
 		bTrivial = DBBind.bTrivial;
-		ClassName = DBBind.ClassName.Len() != 0 ? DBBind.ClassName : InType->GetAngelscriptTypeName();
+		ClassName = DBBind.ClassName.Len() != 0 ? DBBind.ClassName : InType.GetAngelscriptTypeName();
 		bAllTypesValid = bInitTypes;
 		ScriptName = DBBind.ScriptName.Len() != 0 ? DBBind.ScriptName : InFunction->GetName();
 
@@ -472,8 +472,8 @@ struct FAngelscriptFunctionSignature
 			{
 				if (WorldContextArgument != -1)
 				{
-					ScriptFunction->hiddenArgumentIndex = WorldContextArgument;
-					ScriptFunction->hiddenArgumentDefault = "__WorldContext";
+					ScriptFunction->CompileData->hiddenArgumentIndex = WorldContextArgument;
+					ScriptFunction->CompileData->hiddenArgumentDefault = "__WorldContext";
 #if WITH_EDITOR
 					if (!Function->HasMetaData(NAME_OptionalWorldContext) && !Function->HasMetaData(NAME_CallableWithoutWorldContext))
 						ScriptFunction->traits.SetTrait(asTRAIT_USES_WORLDCONTEXT, true);
@@ -482,7 +482,7 @@ struct FAngelscriptFunctionSignature
 				
 				if (DeterminesOutputTypeArgument != -1)
 				{
-					ScriptFunction->determinesOutputTypeArgumentIndex = DeterminesOutputTypeArgument;
+					ScriptFunction->CompileData->determinesOutputTypeArgumentIndex = DeterminesOutputTypeArgument;
 				}
 
 				if (bNotAngelscriptProperty)

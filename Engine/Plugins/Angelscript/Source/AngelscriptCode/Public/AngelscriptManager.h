@@ -263,6 +263,8 @@ struct ANGELSCRIPTCODE_API FAngelscriptManager : FTickableGameObject
 	// depending on what code class is being compiled.
 	TMap<UClass*, TSharedPtr<FAngelscriptAdditionalCompileChecks>> AdditionalCompileChecks;
 
+	TCompactMap<UObject*, class asCTypeInfo*> BoundTypesForUnrealReflection;
+
 	struct FFilenamePair
 	{
 		FString AbsolutePath;

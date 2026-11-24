@@ -347,12 +347,13 @@ static bool IsEnumStoredAsByteInParms(const asCDataType& DataType, const FAngels
 		return false;
 	}
 
-	// Null for script enums, which already use uint8
-	const UEnum* Enum = (const UEnum*)Usage.Type->GetData();
-	if (Enum == nullptr)
-	{
+	// Ignore script enums for this check
+	if (DataType.GetTypeInfo()->GetModule() != nullptr)
 		return false;
-	}
+
+	const UEnum* Enum = (const UEnum*)DataType.GetTypeInfo()->GetUserData();
+	if (Enum == nullptr)
+		return false;
 
 	return Enum->GetCppForm() != UEnum::ECppForm::EnumClass;
 }
@@ -446,10 +447,10 @@ void FStaticJITContext::GenerateNewFunction(asIScriptFunction* InScriptFunction)
 		int32 Offset = -ScriptFunction->parameterOffsets[i];
 		auto DataType = ScriptFunction->parameterTypes[i];
 
-		FString ParmsEntryParamOffsetVar = FString::Printf(TEXT("ParmOffset_%d_%s"), i, ANSI_TO_TCHAR(ScriptFunction->parameterNames[i].AddressOf()));
+		FString ParmsEntryParamOffsetVar = FString::Printf(TEXT("ParmOffset_%d_%s"), i, ANSI_TO_TCHAR(ScriptFunction->CompileData->parameterNames[i].AddressOf()));
 
 		FVariableAsLocal Param;
-		Param.LocalName = ANSI_TO_TCHAR(ScriptFunction->parameterNames[i].AddressOf());
+		Param.LocalName = ANSI_TO_TCHAR(ScriptFunction->CompileData->parameterNames[i].AddressOf());
 		Param.LocalName = TEXT("p_") + Param.LocalName;
 		Param.bIsConstant = true;
 

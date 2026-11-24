@@ -331,6 +331,25 @@ public:
 		else
 			return Max + ModValue;
 	}
+
+	/**
+	 * Computes the barycentric coordinates for a given point in a triangle
+	 *
+	 * @param	Point			point to convert to barycentric coordinates (in plane of ABC)
+	 * @param	A,B,C			three non-collinear points defining a triangle in CCW
+	 * @param	OutBarycentric	Vector containing the three weights a,b,c such that Point = a*A + b*B + c*C
+	 *							                               or Point = A + b*(B-A) + c*(C-A) = (1-b-c)*A + b*B + c*C
+	 * @param	Tolerance		Tolerance for ignoring too-small triangles
+	 * 
+	 * @return false if the result could not be computed (occurs when the triangle area is too small)
+	 */
+	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
+	static bool ComputeBarycentricTri(const FVector& Point, const FVector& A, const FVector& B, const FVector& C, FVector& OutBarycentric, double Tolerance = 0.0)
+	{
+		if (Tolerance <= 0)
+			Tolerance = UE_DOUBLE_SMALL_NUMBER;
+		return FMath::ComputeBarycentricTri(Point, A, B, C, OutBarycentric, Tolerance);
+	}
 };
 
 UCLASS(Meta = (ScriptMixin = "FVector"))

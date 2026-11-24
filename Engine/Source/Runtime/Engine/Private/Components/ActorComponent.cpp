@@ -3076,7 +3076,7 @@ void UActorComponent::GetLifetimeReplicatedProps( TArray< FLifetimeProperty > & 
 	}
 
 // AS FIX(LV): Runtime generated classes (angelscript)
-	if (GetClass()->ScriptTypePtr != nullptr)
+	if (GetClass()->ScriptTypePtr != nullptr && !GetClass()->HasAnyClassFlags(CLASS_Native))
 		GetClass()->GetLifetimeScriptReplicationList(OutLifetimeProps);
 // END AS FIX
 

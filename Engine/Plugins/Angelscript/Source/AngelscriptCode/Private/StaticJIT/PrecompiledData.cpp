@@ -46,6 +46,11 @@ double TIMER_PropertyLookup = 0.0;
 double TIMER_GetModulesToCompile = 0.0;
 
 FMemStackBase GScriptPreallocatedMemStack;
+TChunkedArray<TTypeCompatibleBytes<asCObjectType>> ObjectTypeArena;
+TChunkedArray<TTypeCompatibleBytes<asCEnumType>> EnumTypeArena;
+TChunkedArray<TTypeCompatibleBytes<asCScriptFunction>> ScriptFunctionArena;
+TChunkedArray<TTypeCompatibleBytes<asCGlobalProperty>> GlobalPropertyArena;
+TChunkedArray<TTypeCompatibleBytes<asCObjectProperty>> ObjectPropertyArena;
 
 struct FAppliedFunctionSignature
 {
@@ -391,11 +396,11 @@ void FAngelscriptPrecompiledFunction::InitFrom(FAngelscriptPrecompiledData& Cont
 	for (int32 i = 0; i < ParamCount; ++i)
 	{
 		ParameterTypes[i].InitFrom(Context, Function->parameterTypes[i]);
-		ParameterNames[i] = Function->parameterNames[i].AddressOf();
-		ParameterFlags[i] = (int32)Function->inOutFlags[i];
+		ParameterNames[i] = Function->CompileData->parameterNames[i].AddressOf();
+		ParameterFlags[i] = (int32)Function->CompileData->inOutFlags[i];
 
-		if (Function->defaultArgs[i] != nullptr)
-			ParameterDefaultArgs[i] = Function->defaultArgs[i]->AddressOf();
+		if (Function->CompileData->defaultArgs[i] != nullptr)
+			ParameterDefaultArgs[i] = Function->CompileData->defaultArgs[i]->AddressOf();
 		else
 			ParameterDefaultArgs[i].Empty();
 	}
@@ -487,11 +492,22 @@ void FAngelscriptPrecompiledFunction::InitFrom(FAngelscriptPrecompiledData& Cont
 	}
 }
 
-asCScriptFunction* FAngelscriptPrecompiledFunction::Create(FAngelscriptPrecompiledData& Context, asCModule* Module) const
+asCScriptFunction* FAngelscriptPrecompiledFunction::Create(FAngelscriptPrecompiledData& Context, asCModule* Module, bool bArenaAllocation) const
 {
 	FAngelscriptScopeTotalTimer Timer(TIMER_CreateFunction);
 
-	asCScriptFunction* Function = asNEW(asCScriptFunction)(Context.Engine, Module, asFUNC_DUMMY);
+	asCScriptFunction* Function;
+	if (bArenaAllocation)
+	{
+		int Index = ScriptFunctionArena.Emplace();
+		Function = &ScriptFunctionArena[Index].GetUnchecked();
+		new(Function) asCScriptFunction(Context.Engine, Module, asFUNC_DUMMY);
+	}
+	else
+	{
+		Function = asNEW(asCScriptFunction)(Context.Engine, Module, asFUNC_DUMMY);
+	}
+
 	Function->funcType = asFUNC_SCRIPT;
 
 	Context.MapFunctionId(Function, Id);
@@ -505,9 +521,9 @@ asCScriptFunction* FAngelscriptPrecompiledFunction::Create(FAngelscriptPrecompil
 
 	int32 ParamCount = ParameterTypes.Num();
 	Function->parameterTypes.SetLength(ParamCount);
-	Function->parameterNames.SetLength(ParamCount);
-	Function->inOutFlags.SetLength(ParamCount);
-	Function->defaultArgs.SetLength(ParamCount);
+	Function->CompileData->parameterNames.SetLength(ParamCount);
+	Function->CompileData->inOutFlags.SetLength(ParamCount);
+	Function->CompileData->defaultArgs.SetLength(ParamCount);
 
 	{
 		FAngelscriptScopeTotalTimer SubTimer(TIMER_CreateParameters);
@@ -517,12 +533,12 @@ asCScriptFunction* FAngelscriptPrecompiledFunction::Create(FAngelscriptPrecompil
 			Context.AddRefTo(Function->parameterTypes[i]);
 			Context.ProcessProperties(Function->parameterTypes[i].GetTypeInfo());
 
-			Function->parameterNames[i] = *ParameterNames[i];
-			Function->inOutFlags[i] = (asETypeModifiers)ParameterFlags[i];
+			Function->CompileData->parameterNames[i] = *ParameterNames[i];
+			Function->CompileData->inOutFlags[i] = (asETypeModifiers)ParameterFlags[i];
 
-			Function->defaultArgs[i] = nullptr;
+			Function->CompileData->defaultArgs[i] = nullptr;
 			if (!Context.bMinimizeMemoryUsage && ParameterDefaultArgs[i].Len() != 0)
-				Function->defaultArgs[i] = asNEW(asCString)(*ParameterDefaultArgs[i]);
+				Function->CompileData->defaultArgs[i] = asNEW(asCString)(*ParameterDefaultArgs[i]);
 		}
 	}
 
@@ -567,7 +583,7 @@ asCScriptFunction* FAngelscriptPrecompiledFunction::Create(FAngelscriptPrecompil
 		scriptData->objVariablePos.SetLength(VarCount);
 		for (int32 i = 0; i < VarCount; ++i)
 		{
-			scriptData->objVariableTypes[i] = Context.GetTypeInfo(ObjVariableTypes[i]);
+			scriptData->objVariableTypes[i] = Context.GetTypeInfo(ObjVariableTypes[i], true);
 			scriptData->objVariablePos[i] = ObjVariablePos[i];
 		}
 
@@ -622,10 +638,10 @@ void FAngelscriptPrecompiledFunctionSignature::InitFrom(FAngelscriptPrecompiledD
 	for (int32 i = 0; i < ParamCount; ++i)
 	{
 		ParameterTypes[i].InitFrom(Context, Function->parameterTypes[i]);
-		ParameterFlags[i] = (int32)Function->inOutFlags[i];
+		ParameterFlags[i] = (int32)Function->CompileData->inOutFlags[i];
 
-		if (Function->defaultArgs[i] != nullptr)
-			ParameterDefaultArgs[i] = Function->defaultArgs[i]->AddressOf();
+		if (Function->CompileData->defaultArgs[i] != nullptr)
+			ParameterDefaultArgs[i] = Function->CompileData->defaultArgs[i]->AddressOf();
 		else
 			ParameterDefaultArgs[i].Empty();
 	}
@@ -701,7 +717,10 @@ void FAngelscriptPrecompiledProperty::InitFrom(FAngelscriptPrecompiledData& Cont
 
 asCObjectProperty* FAngelscriptPrecompiledProperty::Create(FAngelscriptPrecompiledData& Context) const
 {
-	asCObjectProperty* Property = asNEW(asCObjectProperty)();
+	int Index = ObjectPropertyArena.Emplace();
+	asCObjectProperty* Property = &ObjectPropertyArena[Index].GetUnchecked();
+	new(Property) asCObjectProperty();
+
 	Property->name = *Name;
 	Type.Create(Context, Property->type);
 	Property->isPrivate = bIsPrivate;
@@ -890,11 +909,18 @@ asCObjectType* FAngelscriptPrecompiledClass::Create(FAngelscriptPrecompiledData&
 {
 	FAngelscriptScopeTotalTimer Timer(TIMER_CreateClass);
 
-	asCObjectType* Type = asNEW(asCObjectType)(Context.Engine);
+	int Index = ObjectTypeArena.Emplace();
+	asCObjectType* Type = &ObjectTypeArena[Index].GetUnchecked();
+	new(Type) asCObjectType(Context.Engine);
 
 	// Allocate a new typeid for this type in the engine
+#if WITH_EDITOR
 	Type->typeId = Context.Engine->typeIdSeqNbr++;
 	Context.Engine->mapTypeIdToTypeInfo.Add(Type->typeId, Type);
+#else
+	Type->typeId = Context.Engine->typeIdToTypeInfo.Num() + asTYPEID_LAST_PRIMITIVE + 1;
+	Context.Engine->typeIdToTypeInfo.Add(Type);
+#endif
 
 	Type->name = *ClassName;
 	Type->nameSpace = Context.GetNamespace(Namespace);
@@ -1021,7 +1047,7 @@ void FAngelscriptPrecompiledClass::CreateFunctions(FAngelscriptPrecompiledData& 
 			}
 			else
 			{
-				auto* Function = Methods[Index].Create(Context, Module);
+				auto* Function = Methods[Index].Create(Context, Module, true);
 
 				Function->id = Context.Engine->GetNextScriptFunctionId();
 				Module->AddScriptFunction(Function);
@@ -1053,7 +1079,7 @@ void FAngelscriptPrecompiledClass::CreateFunctions(FAngelscriptPrecompiledData& 
 
 		for (int32 i = 0; i < MethodCount; ++i)
 		{
-			auto* Function = Methods[i].Create(Context, Module);
+			auto* Function = Methods[i].Create(Context, Module, true);
 
 			Function->id = Context.Engine->GetNextScriptFunctionId();
 			Module->AddScriptFunction(Function);
@@ -1071,7 +1097,7 @@ void FAngelscriptPrecompiledClass::CreateFunctions(FAngelscriptPrecompiledData& 
 	int32 ConstructorCount = Constructors.Num();
 	for (int32 i = 0; i < ConstructorCount; ++i)
 	{
-		auto* Function = Constructors[i].Create(Context, Module);
+		auto* Function = Constructors[i].Create(Context, Module, true);
 		Function->objectType = Type;
 		Function->objectType->AddRefInternal();
 
@@ -1094,7 +1120,7 @@ void FAngelscriptPrecompiledClass::CreateFunctions(FAngelscriptPrecompiledData& 
 	int32 BehaviorCount = BehaviorFunctions.Num();
 	for (int32 i = 0; i < BehaviorCount; ++i)
 	{
-		auto* Function = BehaviorFunctions[i].Create(Context, Module);
+		auto* Function = BehaviorFunctions[i].Create(Context, Module, true);
 		Function->objectType = Type;
 		Function->objectType->AddRefInternal();
 		Function->id = Context.Engine->GetNextScriptFunctionId();
@@ -1308,7 +1334,10 @@ void FAngelscriptPrecompiledEnum::InitFrom(FAngelscriptPrecompiledData& Context,
 
 asCEnumType* FAngelscriptPrecompiledEnum::Create(FAngelscriptPrecompiledData& Context, asCModule* Module) const
 {
-	asCEnumType* Type = asNEW(asCEnumType)(Context.Engine);
+	int Index = EnumTypeArena.Emplace();
+	asCEnumType* Type = &EnumTypeArena[Index].GetUnchecked();
+	new(Type) asCEnumType(Context.Engine);
+
 	Type->name = *Name;
 	Type->flags = asOBJ_ENUM;
 	Type->size = 1;
@@ -1371,11 +1400,21 @@ asCGlobalProperty* FAngelscriptPrecompiledGlobalVariable::Create(FAngelscriptPre
 	Type.Create(Context, DataType);
 	Context.ProcessProperties(DataType.GetTypeInfo());
 
-	asCGlobalProperty* Property = Module->AllocateGlobalProperty(
-		*Name,
-		DataType,
-		Context.GetNamespace(Namespace)
-	);
+	int Index = GlobalPropertyArena.Emplace();
+	asCGlobalProperty* Property = &GlobalPropertyArena[Index].GetUnchecked();
+	new(Property) asCGlobalProperty();
+
+	Property->name = *Name;
+	Property->nameSpace = Context.GetNamespace(Namespace);
+	Property->module = Module;
+	Property->type = DataType;
+	Property->AllocateMemory();
+	Property->id = (asUINT)-1;
+
+	Module->engine->varAddressMap.Add(Property->GetAddressOfValue(), Property);
+	Module->scriptGlobals.Add(Property);
+	Module->scriptGlobalsList.PushLast(Property);
+	Property->AddRef();
 
 	if (bIsPureConstant)
 	{
@@ -1388,7 +1427,7 @@ asCGlobalProperty* FAngelscriptPrecompiledGlobalVariable::Create(FAngelscriptPre
 	}
 	else if (bHasInitFunction)
 	{
-		asCScriptFunction* Function = InitFunc.Create(Context, Module);
+		asCScriptFunction* Function = InitFunc.Create(Context, Module, false);
 
 		Function->id = Context.Engine->GetNextScriptFunctionId();
 		Function->CalculateParameterOffsets();
@@ -1579,7 +1618,7 @@ void FAngelscriptPrecompiledModule::ApplyToModule_Stage2(FAngelscriptPrecompiled
 	GlobalFunctions.SetNum(Functions.Num());
 	for (int32 i = 0, Count = Functions.Num(); i < Count; ++i)
 	{
-		asCScriptFunction* Function = Functions[i].Create(Context, Module);
+		asCScriptFunction* Function = Functions[i].Create(Context, Module, true);
 		Function->id = Context.Engine->GetNextScriptFunctionId();
 		Function->CalculateParameterOffsets();
 		Module->AddScriptFunction(Function);
@@ -2503,9 +2542,16 @@ void FAngelscriptPrecompiledData::ClearUnneededRuntimeData()
 			}
 		}
 
-		func->defaultArgs.Allocate(0, false);
-		func->parameterNames.Allocate(0, false);
-		func->hiddenArgumentDefault.Allocate(0, false);
+		for( asUINT p = 0; p < func->CompileData->defaultArgs.GetLength(); p++ )
+		{
+			if( func->CompileData->defaultArgs[p] )
+				asDELETE(func->CompileData->defaultArgs[p], asCString);
+		}
+		func->CompileData->defaultArgs.AllocateNoConstruct(0, false);
+
+		func->CompileData->parameterNames.Allocate(0, false);
+		func->CompileData->hiddenArgumentDefault.Allocate(0, false);
+		func->CompileData.Reset();
 	}
 
 	// Global variables have been initialized at this point, so we can fully get rid of the init functions
@@ -2538,14 +2584,13 @@ void FAngelscriptPrecompiledData::ClearUnneededRuntimeData()
 		}
 
 		Module->scriptGlobals.EraseAll();
-		Module->scriptGlobalsList.SetLength(0);
+		Module->scriptGlobalsList.AllocateNoConstruct(0, false);
 		Module->globalFunctions.EraseAll();
-		Module->globalFunctionList.SetLength(0);
+		Module->globalFunctionList.AllocateNoConstruct(0, false);
 		Module->allLocalTypes.EraseAll();
 		Module->classTypes.AllocateNoConstruct(0, false);
 		Module->enumTypes.AllocateNoConstruct(0, false);
 		Module->scriptFunctions.AllocateNoConstruct(0, false);
-		Module->bindInformations.AllocateNoConstruct(0, false);
 		Module->PreClassData.Empty();
 	}
 
@@ -2555,15 +2600,29 @@ void FAngelscriptPrecompiledData::ClearUnneededRuntimeData()
 	Engine->allRegisteredTypesByName.EraseAll();
 	Engine->allRegisteredTypes.EraseAll();
 	Engine->registeredTemplateTypes.AllocateNoConstruct(0, false);
-	Engine->registeredGlobalFuncs.SetLength(0);
+	Engine->registeredGlobalFuncs.AllocateNoConstruct(0, false);
 	Engine->registeredGlobalFuncTable.EraseAll();
-	Engine->registeredGlobalProps.SetLength(0);
+	Engine->registeredGlobalProps.AllocateNoConstruct(0, false);
 	Engine->registeredGlobalPropTable.EraseAll();
 	Engine->registeredEnums.AllocateNoConstruct(0, false);
 	Engine->registeredTypeDefs.AllocateNoConstruct(0, false);
 	Engine->registeredObjTypes.AllocateNoConstruct(0, false);
 	Engine->nameSpaces.AllocateNoConstruct(1, false);
 	Engine->varAddressMap.Empty();
+	Engine->scriptFunctions.AllocateNoConstruct(Engine->scriptFunctions.GetLength(), true);
+	Engine->scriptModules.AllocateNoConstruct(Engine->scriptModules.GetLength(), true);
+
+#if !WITH_EDITOR
+	Engine->typeIdToTypeInfo.Shrink();
+#endif
+
+	Engine->scriptSectionIndexMap.IterateAll([](auto* SectionName)
+	{
+		asDELETE(SectionName, ScriptSectionName);
+	});
+	Engine->scriptSectionNames.AllocateNoConstruct(0, false);
+	Engine->scriptSectionIndexMap.EraseAll();
+	Engine->allScriptDeclaredTypes.EraseAll();
 
 	auto& Manager = FAngelscriptManager::Get();
 	Manager.ActiveModules.Empty();

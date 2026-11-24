@@ -11,7 +11,7 @@
 
 struct FVectorType : TAngelscriptBaseStructType<FVector>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FVector");
 	}
@@ -106,7 +106,7 @@ struct FVectorType : TAngelscriptBaseStructType<FVector>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -448,8 +448,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FVector(FAngelscriptBinds::EOr
 		Str += ((FVector*)Ptr)->ToString();
 	});
 
-	auto VectorType = MakeShared<FVectorType>();
-	FAngelscriptType::Register(VectorType);
+	auto VectorType = new FVectorType();
+	FAngelscriptType::Register(FVector_, VectorType);
 	FAngelscriptType::RegisterTypeFinder([VectorType](FProperty* Property, FAngelscriptTypeUsage& Usage) -> bool
 	{
 		FStructProperty* StructProp = CastField<FStructProperty>(Property);

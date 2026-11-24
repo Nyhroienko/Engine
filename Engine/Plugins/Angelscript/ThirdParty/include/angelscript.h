@@ -355,7 +355,7 @@ enum asECompileFlags
 };
 
 // Function types
-enum asEFuncType
+enum asEFuncType : int8
 {
 	asFUNC_DUMMY     =-1,
 	asFUNC_SYSTEM    = 0,
@@ -914,10 +914,6 @@ public:
 	// User data
 	virtual void *SetUserData(void *data, asPWORD type = 0) = 0;
 	virtual void *GetUserData(asPWORD type = 0) const = 0;
-
-	// Cross-module imports
-	virtual void ImportModule(asIScriptModule* module) = 0;
-	virtual void ClearImports() = 0;
 
 protected:
 	virtual ~asIScriptModule() {}

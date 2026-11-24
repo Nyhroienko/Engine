@@ -217,7 +217,7 @@ void FAngelscriptBinds::SetPreviousBindArgumentDeterminesOutputType(int Argument
 {
 	if (auto* Function = (asCScriptFunction*)GetPreviousBind())
 	{
-		Function->determinesOutputTypeArgumentIndex = ArgumentIndex;
+		Function->CompileData->determinesOutputTypeArgumentIndex = ArgumentIndex;
 	}
 }
 
@@ -324,7 +324,7 @@ int FAngelscriptBinds::CompileOutInTest(int FunctionId)
 
 	if (UE_BUILD_TEST || UE_BUILD_SHIPPING || (WITH_EDITOR && FAngelscriptManager::bSimulateCooked))
 	{
-		Function->compileOutType = asECompileOutType::CompileOutEntirely;
+		Function->CompileData->compileOutType = asECompileOutType::CompileOutEntirely;
 	}
 
 	if (Manager.ConfigSettings->bForceConstWithinDevelopmentOnlyFunctions)
@@ -342,7 +342,7 @@ int FAngelscriptBinds::CompileOutIfNoLog(int FunctionId)
 
 	if (((UE_BUILD_TEST || UE_BUILD_SHIPPING) && !USE_LOGGING_IN_SHIPPING) || (WITH_EDITOR && FAngelscriptManager::bSimulateCooked))
 	{
-		Function->compileOutType = asECompileOutType::CompileOutEntirely;
+		Function->CompileData->compileOutType = asECompileOutType::CompileOutEntirely;
 	}
 
 	if (Manager.ConfigSettings->bForceConstWithinDevelopmentOnlyFunctions)
@@ -361,7 +361,7 @@ int FAngelscriptBinds::CompileOutAsEnsure(int FunctionId)
 
 	if (UE_BUILD_SHIPPING || (WITH_EDITOR && FAngelscriptManager::bSimulateCooked))
 	{
-		Function->compileOutType = asECompileOutType::ReplaceWithFirstParam;
+		Function->CompileData->compileOutType = asECompileOutType::ReplaceWithFirstParam;
 	}
 	return FunctionId;
 }
@@ -373,7 +373,7 @@ int FAngelscriptBinds::CompileOutAsCheck(int FunctionId)
 
 	if (UE_BUILD_SHIPPING || (WITH_EDITOR && FAngelscriptManager::bSimulateCooked))
 	{
-		Function->compileOutType = asECompileOutType::CompileOutEntirely;
+		Function->CompileData->compileOutType = asECompileOutType::CompileOutEntirely;
 	}
 
 	if (Manager.ConfigSettings->bForceConstWithinDevelopmentOnlyFunctions)
@@ -390,7 +390,7 @@ int FAngelscriptBinds::CompileReplaceWithFirstArgInTest(int FunctionId)
 	{
 		auto& Manager = FAngelscriptManager::Get();
 		auto* Function = (asCScriptFunction*)Manager.Engine->GetFunctionById(FunctionId);
-		Function->compileOutType = asECompileOutType::ReplaceWithFirstParam;
+		Function->CompileData->compileOutType = asECompileOutType::ReplaceWithFirstParam;
 	}
 	return FunctionId;
 }
@@ -399,14 +399,14 @@ void FAngelscriptBinds::CompileOutPreviousBind()
 {
 	auto& Manager = FAngelscriptManager::Get();
 	auto* Function = (asCScriptFunction*)Manager.Engine->GetFunctionById(PreviouslyBoundFunction);
-	Function->compileOutType = asECompileOutType::CompileOutEntirely;
+	Function->CompileData->compileOutType = asECompileOutType::CompileOutEntirely;
 }
 
 void FAngelscriptBinds::CompileOutPreviousBindAsMethodChain()
 {
 	auto& Manager = FAngelscriptManager::Get();
 	auto* Function = (asCScriptFunction*)Manager.Engine->GetFunctionById(PreviouslyBoundFunction);
-	Function->compileOutType = asECompileOutType::CompileOutAsMethodChain;
+	Function->CompileData->compileOutType = asECompileOutType::CompileOutAsMethodChain;
 }
 
 void FAngelscriptBinds::BindProperty(FBindString Signature, size_t Offset)

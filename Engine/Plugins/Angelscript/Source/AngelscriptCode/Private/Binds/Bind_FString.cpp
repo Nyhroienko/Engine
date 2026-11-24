@@ -23,7 +23,7 @@
 
 struct FStringType : TAngelscriptCppPropertyType<FStrProperty>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FString");
 	}
@@ -66,7 +66,7 @@ struct FStringType : TAngelscriptCppPropertyType<FStrProperty>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -156,7 +156,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FString(FAngelscriptBinds::EOr
 {
 	// Register string type
 	auto FString_ = FAngelscriptBinds::ValueClass<FString>("FString", FBindFlags());
-	FAngelscriptType::Register(MakeShared<FStringType>());
+	FAngelscriptType::Register(FString_, new FStringType());
 
 	TGetStaticTypeInfo<FString>::TypeInfo = FString_.GetTypeInfo();
 

@@ -2717,7 +2717,7 @@ void UObject::DestroyNonNativeProperties()
 
 // HAZE FIX(LV): Runtime generated classes (angelscript)
 	auto* Parent = GetClass();
-	if (Parent->ScriptTypePtr != nullptr)
+	if (Parent->ScriptTypePtr != nullptr && !Parent->HasAnyClassFlags(CLASS_Native))
 	{
 		while (Parent != nullptr)
 		{

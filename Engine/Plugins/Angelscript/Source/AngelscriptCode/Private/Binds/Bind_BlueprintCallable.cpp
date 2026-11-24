@@ -16,7 +16,7 @@ static const FName NAME_Function_NotInAngelscript("NotInAngelscript");
 static const FName NAME_Function_BlueprintInternalUseOnly("BlueprintInternalUseOnly");
 static const FName NAME_Function_UsableInAngelscript("UsableInAngelscript");
 void BindBlueprintCallable(
-	TSharedRef<FAngelscriptType> InType,
+	const FAngelscriptTypeUsage& InType,
 	UFunction* Function,
 	FAngelscriptMethodBind& DBBind
 #if !AS_USE_BIND_DB
@@ -79,7 +79,7 @@ void BindBlueprintCallable(
 	{
 		// Member methods should be bound as THISCALL
 		int FunctionId = FAngelscriptBinds::BindMethodDirect(
-			InType->GetAngelscriptTypeName(),
+			InType.GetAngelscriptTypeName(),
 			Signature.Declaration, FunctionPointers.FunctionPointer, asCALL_THISCALL, FunctionPointers);
 		Signature.ModifyScriptFunction(FunctionId);
 	}

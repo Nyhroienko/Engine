@@ -417,7 +417,7 @@ void UChaosVehicleSimulation::ApplyTorqueControl(float DeltaTime, const FChaosVe
 			{
 				if ((PVehicle->Wheels.Num() > 0) && PVehicle->Wheels[0].InContact())
 				{
-					TargetRoll = ControlInputsPT.SteeringInput * TargetRotationControl.RollControlScaling * (Speed * Speed) * DeltaTime * 60.0f;
+					TargetRoll = ControlInputsPT.SteeringInput * TargetRotationControl.RollControlScaling * (Speed * Speed);
 				}
 			}
 			else

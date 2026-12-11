@@ -98,6 +98,7 @@
 !.plist
 !.yaml
 !.yml
+.mcp.json
 
 # Projects and makefiles
 !*.cmake

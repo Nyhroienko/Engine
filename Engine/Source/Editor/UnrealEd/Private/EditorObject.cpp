@@ -1,4 +1,5 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
+// Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 /*=============================================================================
 	EditorObject.cpp: Unreal Editor object manipulation code.
@@ -908,7 +909,11 @@ static const TCHAR* ImportProperties(
 	{
 		check(GIsEditor);
 		ABrush* Actor = (ABrush*)DestData;
-		check(Actor->GetBrushComponent());
+		if (!ensureMsgf(Actor->GetBrushComponent(), TEXT("%s (%s) was imported without its brush component; skipping the brush preparation"),
+			*Actor->GetPathName(), *Actor->GetClass()->GetName()))
+		{
+			return SourceText;
+		}
 		if( Actor->GetBrushComponent()->Mobility == EComponentMobility::Static )
 		{
 			// Prepare static brush.
@@ -998,7 +1003,14 @@ const TCHAR* ImportObjectProperties( FImportObjectParams& InParams )
 		// Update the object properties to point to the newly imported component objects.
 		// Templates inside classes never need to have components instanced.
  		if ( !InParams.SubobjectRoot->HasAnyFlags(RF_ClassDefaultObject) )
-		{
+ 		{
+ 			FOverriddenPropertySet* OverriddenProperties = nullptr;
+ 			if (InParams.SubobjectOuter && FOverridableSerializationLogic::HasCapabilities(FOverridableSerializationLogic::ECapabilities::T3DSerialization))
+ 			{
+ 				OverriddenProperties = FOverridableManager::Get().GetOverriddenProperties(InParams.SubobjectOuter);
+ 			}
+ 			FEnableOverridableSerializationScope Scope(OverriddenProperties != nullptr, OverriddenProperties);
+ 			
 			UObject* SubobjectArchetype = InParams.SubobjectOuter->GetArchetype();
 			InParams.ObjectStruct->InstanceSubobjectTemplates(InParams.DestData, SubobjectArchetype, SubobjectArchetype->GetClass(),
 				InParams.SubobjectOuter, &InstanceGraph);
@@ -1573,7 +1585,8 @@ static const TCHAR* ImportPropertiesStep(
 	int32 Depth,
 	FObjectInstancingGraph& InstanceGraph,
 	TMap<FSoftObjectPath, UObject*>* ObjectRemapper,
-	TSet<FProperty*>* PropertiesToSkip
+	TSet<FProperty*>* PropertiesToSkip,
+	bool bShouldCallEditChange
 	)
 {
 	check(ObjectStruct!=nullptr);
@@ -1714,6 +1727,7 @@ static const TCHAR* ImportPropertiesStep(
 					Params.InInstanceGraph = InstanceGraphToUse;
 					Params.ObjectRemapper = ObjectRemapper;
 					Params.PropertiesToSkip = PropertiesToSkip;
+					Params.bShouldCallEditChange = bShouldCallEditChange;
 
 					CurrentSourceText = ImportObjectsPropertiesStep(Params);
 				}
@@ -1809,6 +1823,14 @@ static const TCHAR* ImportPropertiesStep(
 
 				FProperty::ImportSingleProperty(TextToImport, DestData, ObjectStruct, SubobjectOuter, PortFlags, Warn, DefinedProperties);
 			}
+		}
+	}
+
+	if (ObjectRemapper)
+	{
+		for (const auto& DefinedProperty : DefinedProperties)
+		{
+			RemapProperty(DefinedProperty.Property, DefinedProperty.Index, *ObjectRemapper, DestData);
 		}
 	}
 
@@ -1920,7 +1942,8 @@ const TCHAR* ImportObjectsPropertiesStep(FMultiStepsImportObjectParams& InParams
 			InParams.Depth,
 			InstanceGraph,
 			InParams.ObjectRemapper,
-			InParams.PropertiesToSkip
+			InParams.PropertiesToSkip,
+			InParams.bShouldCallEditChange
 		);
 
 	if (InParams.SubobjectOuter != nullptr)
@@ -1931,6 +1954,13 @@ const TCHAR* ImportObjectsPropertiesStep(FMultiStepsImportObjectParams& InParams
 		// Templates inside classes never need to have components instanced.
 		if (!InParams.SubobjectRoot->HasAnyFlags(RF_ClassDefaultObject))
 		{
+			FOverriddenPropertySet* OverriddenProperties = nullptr;
+			if (InParams.SubobjectOuter && FOverridableSerializationLogic::HasCapabilities(FOverridableSerializationLogic::ECapabilities::T3DSerialization))
+			{
+				OverriddenProperties = FOverridableManager::Get().GetOverriddenProperties(InParams.SubobjectOuter);
+			}
+			FEnableOverridableSerializationScope Scope(OverriddenProperties != nullptr, OverriddenProperties);
+			
 			UObject* SubobjectArchetype = InParams.SubobjectOuter->GetArchetype();
 			InParams.ObjectStruct->InstanceSubobjectTemplates(InParams.DestData, SubobjectArchetype, SubobjectArchetype->GetClass(),
 				InParams.SubobjectOuter, &InstanceGraph);

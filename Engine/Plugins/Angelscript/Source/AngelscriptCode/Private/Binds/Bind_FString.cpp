@@ -1006,26 +1006,32 @@ static FString ApplyFormatInteger(T Number, const FString& Specifier)
 		// Fallthrough to 'd'
 	default:
 	case 'd':
-		if (sizeof(T) == 8)
+		if constexpr (sizeof(T) == 8)
 		{
 			if (IsUnsigned)
-				OutStr += FString::Printf(TEXT("%lu"), UnsignedValue);
+				OutStr += FString::Printf(TEXT("%llu"), (uint64)UnsignedValue);
 			else
-				OutStr += FString::Printf(TEXT("%ld"), AbsValue);
+				OutStr += FString::Printf(TEXT("%lld"), (int64)AbsValue);
 		}
 		else
 		{
 			if (IsUnsigned)
-				OutStr += FString::Printf(TEXT("%u"), UnsignedValue);
+				OutStr += FString::Printf(TEXT("%u"), (uint32)UnsignedValue);
 			else
-				OutStr += FString::Printf(TEXT("%d"), AbsValue);
+				OutStr += FString::Printf(TEXT("%d"), (int32)AbsValue);
 		}
 	break;
 	case 'x':
-		OutStr += FString::Printf(TEXT("%x"), UnsignedValue);
+		if constexpr (sizeof(T) == 8)
+			OutStr += FString::Printf(TEXT("%llx"), (uint64)UnsignedValue);
+		else
+			OutStr += FString::Printf(TEXT("%x"), (uint32)UnsignedValue);
 	break;
 	case 'X':
-		OutStr += FString::Printf(TEXT("%X"), UnsignedValue);
+		if constexpr (sizeof(T) == 8)
+			OutStr += FString::Printf(TEXT("%llX"), (uint64)UnsignedValue);
+		else
+			OutStr += FString::Printf(TEXT("%X"), (uint32)UnsignedValue);
 	break;
 	}
 

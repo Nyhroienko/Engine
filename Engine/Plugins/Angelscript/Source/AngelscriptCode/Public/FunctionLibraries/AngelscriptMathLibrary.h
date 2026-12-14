@@ -90,8 +90,8 @@ public:
 			return false;
 
 		return FMath::SphereConeIntersection(
-			Sphere.Center - ConeCenter,
-			Sphere.W, ConeDirection,
+			FVector3f(Sphere.Center - ConeCenter),
+			Sphere.W, FVector3f(ConeDirection),
 			FMath::Sin(ConeAngleRadians),
 			FMath::Cos(ConeAngleRadians));
 	}

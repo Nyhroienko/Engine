@@ -1,6 +1,6 @@
 #include "AngelscriptBinds.h"
 #include "AngelscriptManager.h"
-#include "Particles/ParticleSystemComponent.h"
+#include "FXSystemComponent.h"
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_UFXSystemComponent(FAngelscriptBinds::EOrder::Late, [] {
 	auto FXSystemComponent = FAngelscriptBinds::ExistingClass("UFXSystemComponent");

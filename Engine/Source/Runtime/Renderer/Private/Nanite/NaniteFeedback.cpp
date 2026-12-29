@@ -23,7 +23,9 @@ static TAutoConsoleVariable<int32> CVarEmitMaterialPerformanceWarnings(
 namespace Nanite
 {
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 FFeedbackManager::FFeedbackManager()
 {
 	StatusFeedbackSocket = GPUMessage::RegisterHandler(TEXT("Nanite.StatusFeedback"),
@@ -189,7 +191,7 @@ bool ShouldReportFeedbackMaterialPerformanceWarning()
 }
 
 
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 
 }	// namespace Nanite
 

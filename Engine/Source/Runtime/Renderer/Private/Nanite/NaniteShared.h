@@ -332,7 +332,9 @@ public:
 	TRefCountPtr<FRDGPooledBuffer>&  GetShadingBinDataBufferRef() { return ShadingBinDataBuffer; }
 	TRefCountPtr<IPooledRenderTarget>& GetFastClearTileVisRef() { return FastClearTileVis; }
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 	FFeedbackManager* GetFeedbackManager() { return FeedbackManager; }
 #endif
 private:
@@ -346,7 +348,9 @@ private:
 	TRefCountPtr<FRDGPooledBuffer> ShadingBinDataBuffer;
 	TRefCountPtr<IPooledRenderTarget> FastClearTileVis;
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 	FFeedbackManager* FeedbackManager = nullptr;
 #endif
 };

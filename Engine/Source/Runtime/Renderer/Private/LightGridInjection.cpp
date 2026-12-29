@@ -320,7 +320,9 @@ static inline bool UseSpecializationConstants(EShaderPlatform ShaderPlatform)
 
 DECLARE_GPU_STAT(LightGrid);
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 void LightGridFeedbackStatus(
 	FRDGBuilder& GraphBuilder,
 	FViewInfo& View,
@@ -329,7 +331,7 @@ void LightGridFeedbackStatus(
 	FRDGBufferRef CulledLightLinkAllocatorBuffer,
 	uint32 NumCulledLightLinks,
 	bool bUseAsyncCompute);
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 
 namespace WorldLightGrid
 {
@@ -1415,7 +1417,9 @@ FLightGrid LightGridInjection(
 	Output.CulledLightDataGridSRV = CulledLightDataGridSRV;
 	Output.NumCulledLightsGridSRV = NumCulledLightsGridSRV;
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 	LightGridFeedbackStatus(GraphBuilder, View, CulledLightDataAllocatorBuffer, NumCulledLightEntries, CulledLightLinkAllocatorBuffer, NumCulledLightLinks, bUseAsyncCompute);
 #endif
 
@@ -2792,7 +2796,9 @@ class FLightGridFeedbackStatusCS : public FGlobalShader
 };
 IMPLEMENT_GLOBAL_SHADER(FLightGridFeedbackStatusCS, "/Engine/Private/LightGridInjection.usf", "FeedbackStatusCS", SF_Compute);
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 class FLightGridFeedbackStatus : public FRenderResource
 {
 public:
@@ -2885,4 +2891,4 @@ void LightGridFeedbackStatus(
 	);
 }
 
-#endif // !UE_BUILD_SHIPPING
+#endif // !(UE_BUILD_SHIPPING || UE_BUILD_TEST)

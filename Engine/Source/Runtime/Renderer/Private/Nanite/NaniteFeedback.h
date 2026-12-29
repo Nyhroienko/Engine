@@ -8,7 +8,9 @@
 
 namespace Nanite
 {
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 class FFeedbackManager
 {
 	GPUMessage::FSocket StatusFeedbackSocket;

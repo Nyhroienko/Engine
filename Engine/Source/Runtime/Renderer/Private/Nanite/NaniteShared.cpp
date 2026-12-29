@@ -454,7 +454,9 @@ void FGlobalResources::InitRHI(FRHICommandListBase& RHICmdList)
 	if (DoesPlatformSupportNanite(GMaxRHIShaderPlatform))
 	{
 		LLM_SCOPE_BYTAG(Nanite);
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 		FeedbackManager = new FFeedbackManager();
 #endif
 		PickingBuffers.AddZeroed(MaxPickingBuffers);
@@ -476,7 +478,9 @@ void FGlobalResources::ReleaseRHI()
 		ShadingBinDataBuffer.SafeRelease();
 		FastClearTileVis.SafeRelease();
 
-#if !UE_BUILD_SHIPPING
+// Jimmy: No GPU feedback in Test builds, it stalls the RHI
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+// End Jimmy
 		delete FeedbackManager;
 		FeedbackManager = nullptr;
 #endif

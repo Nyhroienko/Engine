@@ -3784,10 +3784,13 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 				{
 					if (Type == PT_TOUCH)
 					{
-						if (GetPointerTouchInfo(PointerId, &TouchInfo))
+						// Jimmy: Proton has no GetPointerTouchInfo, take the touch position from lParam
+						if (!GetPointerTouchInfo(PointerId, &TouchInfo))
 						{
-							PointerInfo = &TouchInfo.pointerInfo;
+							TouchInfo.pointerInfo.ptPixelLocation = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 						}
+						PointerInfo = &TouchInfo.pointerInfo;
+						// End Jimmy
 					}
 					else if (Type == PT_PEN)
 					{
@@ -3841,10 +3844,13 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 				{
 					if (Type == PT_TOUCH)
 					{
-						if (GetPointerTouchInfo(PointerId, &TouchInfo))
+						// Jimmy: Proton has no GetPointerTouchInfo, take the touch position from lParam
+						if (!GetPointerTouchInfo(PointerId, &TouchInfo))
 						{
-							PointerInfo = &TouchInfo.pointerInfo;
+							TouchInfo.pointerInfo.ptPixelLocation = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 						}
+						PointerInfo = &TouchInfo.pointerInfo;
+						// End Jimmy
 					}
 					else if (Type == PT_PEN)
 					{
@@ -3905,10 +3911,13 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 				{
 					if (Type == PT_TOUCH)
 					{
-						if (GetPointerTouchInfo(PointerId, &TouchInfo))
+						// Jimmy: Proton has no GetPointerTouchInfo, take the touch position from lParam
+						if (!GetPointerTouchInfo(PointerId, &TouchInfo))
 						{
-							PointerInfo = &TouchInfo.pointerInfo;
+							TouchInfo.pointerInfo.ptPixelLocation = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 						}
+						PointerInfo = &TouchInfo.pointerInfo;
+						// End Jimmy
 					}
 					else if (Type == PT_PEN)
 					{

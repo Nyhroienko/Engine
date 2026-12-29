@@ -276,3 +276,7 @@ Engine/Extras/ThirdPartyNotUE/SDKs/HostLinux/**
 # Ignore large FB data files
 /Engine/Source/ThirdParty/Facebook/IOS/**/*.yml
 /Engine/Source/ThirdParty/Facebook/IOS/**/*.json
+
+# Jimmy
+.mcp.json
+/Engine/Extras/AgentTools/Skills/unreal-trim/content/SKILL.md

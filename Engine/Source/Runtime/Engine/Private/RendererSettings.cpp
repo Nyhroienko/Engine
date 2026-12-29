@@ -117,6 +117,19 @@ void URendererSettings::PostInitProperties()
 
 	if (IsTemplate())
 	{
+		// Jimmy: Cascade is disabled, its console variables do not exist
+		// Cascade owns these CVars and registers them at PostConfigInit only when enabled.
+		for (FName Name : { GET_MEMBER_NAME_CHECKED(URendererSettings, GPUSimulationTextureSizeX), GET_MEMBER_NAME_CHECKED(URendererSettings, GPUSimulationTextureSizeY) })
+		{
+			FProperty* Property = GetClass()->FindPropertyByName(Name);
+			const FString& CVarName = Property->GetMetaData(TEXT("ConsoleVariable"));
+			if (!CVarName.IsEmpty() && !IConsoleManager::Get().FindConsoleVariable(*CVarName))
+			{
+				Property->RemoveMetaData(TEXT("ConsoleVariable"));
+			}
+		}
+		// End Jimmy
+
 		ImportConsoleVariableValues();
 	}
 #endif // #if WITH_EDITOR
@@ -468,6 +481,13 @@ bool URendererSettings::CanEditChange(const FProperty* InProperty) const
 	{
 		return false;
 	}
+
+	// Jimmy: Cascade is disabled, its console variables do not exist
+	if (InProperty->GetFName() == GET_MEMBER_NAME_CHECKED(URendererSettings, GPUSimulationTextureSizeX) || InProperty->GetFName() == GET_MEMBER_NAME_CHECKED(URendererSettings, GPUSimulationTextureSizeY))
+	{
+		return InProperty->HasMetaData(TEXT("ConsoleVariable"));
+	}
+	// End Jimmy
 
 	// the following settings can only be edited if ray tracing is enabled
 	if ((InProperty->GetFName() == GET_MEMBER_NAME_CHECKED(URendererSettings, bEnablePathTracing)) ||

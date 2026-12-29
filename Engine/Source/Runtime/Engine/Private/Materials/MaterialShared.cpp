@@ -2187,7 +2187,9 @@ EMaterialFloatPrecisionMode FMaterialResource::GetMaterialFloatPrecisionMode() c
 
 bool FMaterialResource::IsUsingAlphaToCoverage() const
 {
-	return Material->bUseAlphaToCoverage && Material->MaterialDomain == EMaterialDomain::MD_Surface && IsMaskedBlendMode(*Material) && !WritesEveryPixel();
+	// Jimmy: Alpha to coverage respects the blend mode override of material instances
+	return Material->bUseAlphaToCoverage && Material->MaterialDomain == EMaterialDomain::MD_Surface && IsMaskedBlendMode(GetBlendMode()) && !WritesEveryPixel();
+	// End Jimmy
 }
 
 bool FMaterialResource::IsUsingPreintegratedGFForSimpleIBL() const

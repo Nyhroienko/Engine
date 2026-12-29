@@ -635,8 +635,12 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TOptional(FAngelscriptBinds::E
 			return false;
 
 		FAngelscriptTypeUsage InnerUsage = FAngelscriptTypeUsage::FromProperty(OptionalProp->GetValueProperty());
-		if (!InnerUsage.IsValid())
+		// Jimmy: Skip inner types that cannot be template subtypes
+		if (!InnerUsage.IsValid() || !InnerUsage.CanBeTemplateSubType())
+		{
 			return false;
+		}
+		// End Jimmy
 
 		Usage.Type = OptionalType;
 		Usage.SubTypes.Add(InnerUsage);

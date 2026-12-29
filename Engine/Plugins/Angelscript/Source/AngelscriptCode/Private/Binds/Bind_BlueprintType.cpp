@@ -1742,7 +1742,9 @@ struct FSubclassOfType : TAngelscriptCppType<TSubclassOf<UObject>>
 	bool NeedCopy(const FAngelscriptTypeUsage& Usage) const override
 	{
 		// TSubclassOf is POD if GC barrier code generation is turned off
-		return UE_OBJECT_PTR_GC_BARRIER;
+		// Jimmy: UE_OBJECT_PTR_GC_BARRIER was renamed in 5.9
+		return UE_WITH_GC_BARRIER;
+		// End Jimmy
 	}
 };
 
@@ -1756,7 +1758,9 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TSubclassOf_Declaration((int32
 	Flags.TemplateType = "<T>";
 	Flags.ExtraFlags = asOBJ_TEMPLATE_SUBTYPE_COVARIANT;
 
-#if !UE_OBJECT_PTR_GC_BARRIER
+// Jimmy: UE_OBJECT_PTR_GC_BARRIER was renamed in 5.9
+#if !UE_WITH_GC_BARRIER
+// End Jimmy
 	// TSubclassOf is POD if GC barrier code generation is turned off
 	Flags.bPOD = true;
 #endif
